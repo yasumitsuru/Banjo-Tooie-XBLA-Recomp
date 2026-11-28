@@ -45,6 +45,9 @@ _audit/*.md
 _audit/mission00/
 _audit/mission00-current-20261113/
 _audit/mission03/
+# Evidencias locais da Missao 00 (2026-11-27): capturas do jogo, saves de teste, caches e uma
+# copia do default.xex; ficam so no disco (backup com manifesto no checkpoint 00B)
+_audit/missao00/
 
 # Editor / OS
 .vs/

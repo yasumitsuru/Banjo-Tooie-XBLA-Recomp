@@ -7,7 +7,7 @@
 
 [project]
 name = "banjotooie"
-sdk_version = "0.8.1.18"
+sdk_version = "0.8.1.23"
 game_root = "../../Banjo Tooie BR"
 
 [entrypoint]

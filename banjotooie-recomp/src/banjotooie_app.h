@@ -45,8 +45,16 @@ class BanjotooieApp : public rex::ReXApp {
   void OnPostLaunchModule(rex::system::XThread* thread) override;
   void OnGuestThreadExit(rex::system::XThread* thread) override;
   void OnShutdown() override;
-
  private:
+  // Janela fechada (X, Alt+F4) durante um --self-test: grava o relatório e sai com código de falha
+  // em vez de deixar a thread do teste correr contra o fim do programa (Missão 01). O OnClosing do
+  // ReXApp é privado, então é um ouvinte a mais na janela.
+  struct SelfTestCloseListener : rex::ui::WindowListener {
+    BanjotooieApp* app = nullptr;
+    void OnClosing(rex::ui::UIEvent& e) override;
+  };
+  SelfTestCloseListener close_listener_;
+
   struct CaptureResult {
     bool ok = false;
     uint32_t width = 0;

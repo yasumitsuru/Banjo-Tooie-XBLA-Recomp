@@ -25,8 +25,10 @@ enum ExitCode : int {
   kExitNoGameDataRoot = 3,
   kExitSmokeNoFrames = 4,
   kExitScreenshotFailed = 5,
-  kExitAutomationInterrupted = 6,  // o app ia fechar no meio de um --self-test (Missão 01)
-  kExitShutdownTimeout = 16,       // execução automática cujo desligamento passou de 15 s
+  // 6 = opção de teste inválida (kExitBadTestOption, banjotooie_app.cpp); 1 e 7-11 são das sondas
+  // de pc_automation.cpp.
+  kExitAutomationInterrupted = 14,  // o app ia fechar no meio de um --self-test (Missão 01)
+  kExitShutdownTimeout = 16,        // execução automática cujo desligamento passou de 15 s
 };
 
 struct PreflightFile {

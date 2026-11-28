@@ -475,6 +475,11 @@ DiffStats CompareImages(const rex::ui::RawImage& a, const rex::ui::RawImage& b) 
 }
 
 [[noreturn]] void Finish(int code) {
+  // Disparo único (Missão 01): o primeiro a terminar decide o código; um segundo chamador (o
+  // AbortRun da interface junto com o fim do teste, ou o cão de guarda) só espera o processo acabar.
+  static std::atomic<bool> finishing{false};
+  if (finishing.exchange(true))
+    for (;;) std::this_thread::sleep_for(std::chrono::seconds(1));
   // Espera (até 2 s) as gravações de opções ainda na fila da interface (pc_menu PostUi).
   for (int i = 0; i < 200 && pc::menu::PendingUiWork(); ++i)
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -1185,6 +1190,7 @@ Options ParseCommandLine() {
     // Banjo 3: --screenshot fica com a implementacao da Missao 01 (banjotooie_app.cpp: relatorio
     // de boot, --screenshot_seconds, capturas de teste). Aqui so consome o argumento.
     if (a == L"--screenshot") { o.app_screenshot = true; ++i; }
+    else if (a.rfind(L"--screenshot=", 0) == 0) o.app_screenshot = true;
     else if (a == L"--self-test") o.self_test = argv[++i];
     else if (a == L"--self-test-f1") o.self_test_f1 = true;
     else if (a == L"--frames") o.frames = _wtoi(argv[++i]);
@@ -1263,8 +1269,11 @@ void NoteScreenshot(bool ok, const std::string& detail) {
   steps.push_back({"interrupted", false,
                    "o app ia fechar antes do fim do auto-teste (" + reason + "), depois de " +
                        std::to_string(steps.size()) + " passos"});
-  if (!g_self_test_file.empty()) WriteSelfTestOnce(g_self_test_file, steps);
-  Finish(code != 0 ? code : 6);
+  // Se o próprio teste já gravou o relatório, ele está a um passo do Finish com o código certo:
+  // espera por ele (o Finish é de disparo único) em vez de trocar o código por "interrompido".
+  if (g_self_test_file.empty() || !WriteSelfTestOnce(g_self_test_file, steps))
+    for (int i = 0; i < 500; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  Finish(code != 0 ? code : 14);
 }
 
 void Start(const Options& opts, rex::ui::WindowedAppContext* ui,
@@ -5044,7 +5053,13 @@ void Start(const Options& opts, rex::ui::WindowedAppContext* ui,
         };
         note_window(host);
         rex::ui::HostPresentStats chosen = host;
-        for (int attempt = 0; attempt < 2 && !(fps_ok(chosen) && chosen.stddev_ms < 2.5); ++attempt) {
+        // Janela extra só se ainda couber no orçamento do auto-teste (80 s; 120 s com F1), com
+        // folga para os passos seguintes (hud, tracker, pcmenu): senão o cão de guarda cortaria o
+        // relatório (revisão da Missão 01).
+        const double budget_secs = opts.self_test_f1 ? 120.0 : kSelfTestBudgetSecs;
+        for (int attempt = 0; attempt < 2 && !(fps_ok(chosen) && chosen.stddev_ms < 2.5) &&
+                              SecondsSinceProcessStart() + 2 + opts.measure_secs + 25 < budget_secs;
+             ++attempt) {
           rex::ui::GetHostPresentStats(true);
           std::this_thread::sleep_for(std::chrono::seconds(2));
           rex::ui::GetHostPresentStats(true);

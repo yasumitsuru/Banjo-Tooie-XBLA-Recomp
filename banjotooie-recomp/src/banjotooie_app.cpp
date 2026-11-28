@@ -547,6 +547,12 @@ void BanjotooieApp::OnPostLaunchModule(rex::system::XThread* thread) {
       auto* gs = static_cast<rex::graphics::GraphicsSystem*>(runtime()->graphics_system());
       return gs ? gs->presenter() : nullptr;
     }, window(), runtime()->input_system());
+    if (!opts.self_test.empty() && window()) {
+      close_listener_.app = this;
+      app_context().CallInUIThread([this] {
+        if (window()) window()->AddListener(&close_listener_);
+      });
+    }
   }
 }
 
@@ -872,6 +878,16 @@ void BanjotooieApp::TakeScreenshotOnUiThread() {
   if (REXCVAR_GET(smoke_seconds) <= 0.0) {
     RequestExitOnUiThread(cap.ok ? port::kExitOk : port::kExitScreenshotFailed,
                           "captura de tela concluida");
+  }
+}
+
+void BanjotooieApp::SelfTestCloseListener::OnClosing(rex::ui::UIEvent& e) {
+  (void)e;
+  // RequestExitOnUiThread ja tratou o auto-teste antes de pedir o fechamento; aqui so chega o
+  // fechamento vindo de fora (X, Alt+F4, sistema).
+  if (app && !app->exit_requested_.load() && pc::automation::OwnsExit()) {
+    port::BootReport::Get().SetExit(port::kExitAutomationInterrupted, "janela fechada");
+    pc::automation::AbortRun(port::kExitAutomationInterrupted, "janela fechada durante o auto-teste");
   }
 }
 

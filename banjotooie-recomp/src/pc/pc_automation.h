@@ -115,7 +115,7 @@ void NoteScreenshot(bool ok, const std::string& detail);
 
 // O app vai fechar durante um auto-teste (janela fechada, tempo esgotado, saída pedida): grava o
 // relatório com o que já foi medido mais um passo "interrupted" reprovado e encerra o processo
-// com 'code' (6 = port::kExitAutomationInterrupted quando o app pedia 0), em vez de deixar a
+// com 'code' (14 = port::kExitAutomationInterrupted quando o app pedia 0), em vez de deixar a
 // thread do teste correr contra os destrutores do fim do programa.
 [[noreturn]] void AbortRun(int code, const std::string& reason);
 

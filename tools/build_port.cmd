@@ -2,10 +2,10 @@
 rem ===========================================================================
 rem MISSAO 01 - build reproduzivel do port nativo (Windows 11 x86-64).
 rem
-rem Toolchain fixa (verificada nesta maquina, nada instalado):
+rem Toolchain (descoberta por tools\toolchain_env.cmd desde a Missao 01 do plano RexLiveless):
 rem   - Visual Studio 2022 Build Tools: MSVC 14.44 + Windows SDK (vcvars64.bat)
 rem   - Clang 19.1.5 que vem com o VS 2022 (alvo x86_64-pc-windows-msvc; o SDK pede >= 18)
-rem   - CMake 4.4 (C:\Program Files\CMake) e Ninja 1.13 (caminho completo, sem MSYS2 no PATH)
+rem   - CMake e Ninja: PATH, BANJO_CMAKE/BANJO_NINJA ou os do VS (ver toolchain_env.cmd)
 rem
 rem Fases:
 rem   1) compila o gerador "rexglue" do SDK (fork iron-jay/rexglue-sdk @ 035aa25, submodulo)
@@ -22,22 +22,13 @@ if "%STAGE%"=="" set "STAGE=all"
 
 set "APP=%~dp0.."
 for %%I in ("%APP%") do set "APP=%%~fI"
-set "VSROOT=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools"
-set "LLVM=%VSROOT%\VC\Tools\Llvm\x64\bin"
-set "CMAKE=C:\Program Files\CMake\bin\cmake.exe"
-set "NINJA=C:\msys64\clang64\bin\ninja.exe"
 set "LOGS=%APP%\_audit\out\m01"
 if not exist "%LOGS%" mkdir "%LOGS%"
 
-for %%T in ("%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" "%LLVM%\clang++.exe" "%CMAKE%" "%NINJA%") do (
-  if not exist "%%~T" (
-    echo [ERRO] ferramenta nao encontrada: %%~T
-    exit /b 10
-  )
-)
+call "%APP%\tools\toolchain_env.cmd" || exit /b 10
 
 call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" >nul || (echo [ERRO] vcvars64 falhou & exit /b 11)
-set "PATH=%LLVM%;C:\Program Files\CMake\bin;%PATH%"
+for %%I in ("%CMAKE%") do set "PATH=%LLVM%;%%~dpI;%PATH%"
 
 rem REXGLUE_ENABLE_TRACY=OFF: o perfilador Tracy (TracyClient.dll, que escuta na rede para
 rem profiling remoto) nao e necessario para jogar, e a DLL sumiu da pasta logo apos ser ligada
@@ -54,7 +45,7 @@ exit /b 12
 :sdk
 echo === [1/3] SDK: gerador rexglue ===
 rem Links simbolicos do Git viram texto no Windows (libmspack); copia os destinos. Idempotente.
-python -I "%APP%\tools\materialize_symlinks.py" "%APP%\rexglue-sdk" > "%LOGS%\0_symlinks.log" 2>&1 || (echo [ERRO] materialize_symlinks falhou, ver %LOGS%\0_symlinks.log & exit /b 20)
+"%PYTHON%" -I "%APP%\tools\materialize_symlinks.py" "%APP%\rexglue-sdk" > "%LOGS%\0_symlinks.log" 2>&1 || (echo [ERRO] materialize_symlinks falhou, ver %LOGS%\0_symlinks.log & exit /b 20)
 "%CMAKE%" -S "%APP%\rexglue-sdk" -B "%APP%\out\sdk" %COMMON% -DCMAKE_BUILD_TYPE=Release -DREXGLUE_BUILD_TESTS=OFF > "%LOGS%\1_sdk_configure.log" 2>&1 || (echo [ERRO] configure do SDK falhou, ver %LOGS%\1_sdk_configure.log & exit /b 21)
 "%CMAKE%" --build "%APP%\out\sdk" --target rexglue > "%LOGS%\1_sdk_build.log" 2>&1 || (echo [ERRO] build do gerador falhou, ver %LOGS%\1_sdk_build.log & exit /b 22)
 if /i "%STAGE%"=="sdk" goto :done
@@ -69,13 +60,16 @@ pushd "%APP%\banjotooie-recomp"
 set "RC=%ERRORLEVEL%"
 popd
 if not "%RC%"=="0" (echo [ERRO] codegen falhou ^(%RC%^), ver %LOGS%\2_codegen.log & exit /b 32)
+rem Carimbo das entradas do codegen (gerador, manifesto, ganchos, default.xex): o build_native
+rem recusa codigo gerado que nao corresponda a elas (Missao 01).
+"%PYTHON%" -I "%APP%\tools\check_generated.py" write || exit /b 33
 if /i "%STAGE%"=="codegen" goto :done
 
 :game
 echo === [3/3] jogo: banjotooie.exe ===
 rem Valores reais decompilados do default.xex (MECHANICS.md §12) viram o cabecalho
 rem mechanics_values.h usado pela camada de PC; o build para se divergir de pc_hooks.toml.
-python -I "%APP%\tools\gen_mechanics_header.py"
+"%PYTHON%" -I "%APP%\tools\gen_mechanics_header.py"
 if errorlevel 1 exit /b %ERRORLEVEL%
 pushd "%APP%\banjotooie-recomp"
 "%CMAKE%" --preset win-amd64-release %COMMON% -DREXSDK_DIR=../rexglue-sdk > "%LOGS%\3_game_configure.log" 2>&1

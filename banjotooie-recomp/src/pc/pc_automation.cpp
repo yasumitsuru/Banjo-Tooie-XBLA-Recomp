@@ -5033,6 +5033,16 @@ void Start(const Options& opts, rex::ui::WindowedAppContext* ui,
           if (fps_ok(a) != fps_ok(b)) return fps_ok(a);
           return a.stddev_ms < b.stddev_ms;
         };
+        // Todas as janelas medidas vao para o relatorio (Missao 01): a melhor decide, mas uma
+        // janela ruim no meio fica visivel em vez de sumir.
+        std::string windows;
+        auto note_window = [&](const rex::ui::HostPresentStats& h) {
+          char w[96];
+          std::snprintf(w, sizeof w, "%s%.1f/s %.2f±%.2f ms máx %.1f", windows.empty() ? "" : "; ",
+                        host_fps_of(h), h.mean_ms, h.stddev_ms, h.max_ms);
+          windows += w;
+        };
+        note_window(host);
         rex::ui::HostPresentStats chosen = host;
         for (int attempt = 0; attempt < 2 && !(fps_ok(chosen) && chosen.stddev_ms < 2.5); ++attempt) {
           rex::ui::GetHostPresentStats(true);
@@ -5040,6 +5050,7 @@ void Start(const Options& opts, rex::ui::WindowedAppContext* ui,
           rex::ui::GetHostPresentStats(true);
           std::this_thread::sleep_for(std::chrono::seconds(opts.measure_secs));
           const rex::ui::HostPresentStats h2 = rex::ui::GetHostPresentStats(true);
+          note_window(h2);
           if (better(h2, chosen)) chosen = h2;
         }
         host = chosen;
@@ -5051,7 +5062,7 @@ void Start(const Options& opts, rex::ui::WindowedAppContext* ui,
                       (unsigned long long)host.dropped_ui_repaints,
                       (unsigned long long)host.repeated_frames);
         const bool ok = fps_ok(host) && host.stddev_ms < 2.5;
-        push({"frame_pacing", ok, buf});
+        push({"frame_pacing", ok, std::string(buf) + "; janelas medidas: " + windows});
       }
 
       // hud: a tela de status do jogo (Start) desenha os favos e os contadores.

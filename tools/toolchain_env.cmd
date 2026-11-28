@@ -24,7 +24,7 @@ if defined BANJO_VSROOT set "VSROOT=%BANJO_VSROOT%"
 if defined VSROOT goto :vs_ok
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
 if not exist "%VSWHERE%" goto :vs_ok
-for /f "usebackq delims=" %%P in (`"%VSWHERE%" -version [17.0^,18.0^) -products * -requires Microsoft.VisualStudio.Component.VC.Llvm.Clang -property installationPath`) do if not defined VSROOT set "VSROOT=%%P"
+for /f "usebackq delims=" %%P in (`"%VSWHERE%" -latest -version [17.0^,18.0^) -products * -requires Microsoft.VisualStudio.Component.VC.Llvm.Clang -property installationPath`) do if not defined VSROOT set "VSROOT=%%P"
 :vs_ok
 rem O VsDevCmd do vcvars64 procura o vswhere no PATH (sem isso imprime "vswhere.exe nao e
 rem reconhecido", inofensivo mas ruido nos logs).
@@ -46,7 +46,8 @@ if not defined NINJA if exist "%VSROOT%\Common7\IDE\CommonExtensions\Microsoft\C
 if not defined NINJA goto :no_tool
 
 if defined BANJO_PYTHON set "PYTHON=%BANJO_PYTHON%"
-if not defined PYTHON for /f "delims=" %%P in ('where python 2^>nul') do if not defined PYTHON set "PYTHON=%%P"
+rem O "python.exe" de WindowsApps e so o atalho da Microsoft Store (abre a loja): pula.
+if not defined PYTHON for /f "delims=" %%P in ('where python 2^>nul ^| findstr /v /i /l /c:"\WindowsApps\"') do if not defined PYTHON set "PYTHON=%%P"
 if not defined PYTHON goto :no_tool
 
 if not exist "%CMAKE%" goto :no_tool

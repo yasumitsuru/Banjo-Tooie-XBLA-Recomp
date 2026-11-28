@@ -55,6 +55,7 @@ echo === [2/3] codegen a partir do default.xex ===
 rem O SDK grava seus binarios em rexglue-sdk\out\win-amd64 (REXGLUE_OUTPUT_DIR do proprio SDK).
 set "REXGLUE=%APP%\rexglue-sdk\out\win-amd64\rexglue.exe"
 if not exist "%REXGLUE%" (echo [ERRO] rexglue.exe nao encontrado: %REXGLUE% & exit /b 31)
+"%PYTHON%" -I "%APP%\tools\check_generated.py" clear || exit /b 33
 pushd "%APP%\banjotooie-recomp"
 "%REXGLUE%" --force codegen banjotooie_manifest.toml > "%LOGS%\2_codegen.log" 2>&1
 set "RC=%ERRORLEVEL%"

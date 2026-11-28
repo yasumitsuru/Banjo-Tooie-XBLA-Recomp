@@ -167,9 +167,12 @@ $shotsOk = @($sh4b | Where-Object { -not (Test-Path ($_.Substring($_.IndexOf("="
 # passo e julgado por elas, e o travamento vira um AVISO separado (defeito do runtime, fora do texto).
 $saiu = $r.code -eq 0
 $pediuSaida = $b -and $b.exit -and $b.exit.code -eq 0 -and @($b.stages | Where-Object name -eq "shutdown").Count -gt 0
-$ok4b = ($saiu -or ($r.code -eq -999 -and $pediuSaida)) -and $ti -and $ti -notmatch "NAO_ENTREGUE" -and $shotsOk
+# Desde a Missao 01 (plano RexLiveless) o proprio port encerra um desligamento travado com 16; antes
+# saia com 0 e o travamento passava despercebido. Mesmo criterio do -999: julgado pelas capturas + AVISO.
+$travou = ($r.code -eq -999 -or $r.code -eq 16)
+$ok4b = ($saiu -or ($travou -and $pediuSaida)) -and $ti -and $ti -notmatch "NAO_ENTREGUE" -and $shotsOk
 Add-Step "4b_jogavel_pausa_sistema_e_dialogo" $(if ($ok4b) { "PASS" } else { "FAIL" }) ("codigo {0}; capturas {1}; {2}" -f $r.code, $(if ($shotsOk) { "todas gravadas" } else { "FALTANDO" }), $ti)
-if ($r.code -eq -999) {
+if ($travou) {
   Add-Step "4b_encerramento_do_processo" "AVISO" ("o jogo pediu para sair (shutdown={0}) mas o processo nao terminou em {1:N0} s e foi encerrado pelo teste" -f $pediuSaida, $r.s)
 }
 

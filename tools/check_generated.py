@@ -53,6 +53,12 @@ def inputs() -> dict:
 
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else "check"
+    if mode == "clear":
+        # Antes do codegen: um codegen que falhe no meio nao pode deixar o carimbo antigo valendo.
+        if STAMP.exists():
+            STAMP.unlink()
+            print(f"[generated] carimbo antigo removido: {STAMP.relative_to(APP)}")
+        return 0
     now = inputs()
     if mode == "write":
         STAMP.parent.mkdir(parents=True, exist_ok=True)

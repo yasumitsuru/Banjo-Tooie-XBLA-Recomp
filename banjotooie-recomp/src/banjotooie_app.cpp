@@ -861,6 +861,14 @@ void BanjotooieApp::TakeScreenshotOnUiThread() {
   REXLOG_INFO("[port] captura: {} ({}x{}) {}", path, cap.width, cap.height, cap.detail);
   screenshot_done_ = true;
   screenshot_pending_ = false;
+  // Com --self-test junto, quem encerra é o auto-teste (grava o relatório e sai com o código do
+  // resultado). Sair aqui matava o teste no meio: a thread do teste seguia rodando enquanto o
+  // programa destruía seus objetos (0xC0000005, código 0, sem JSON). Missão 01.
+  if (pc::automation::OwnsExit()) {
+    pc::automation::NoteScreenshot(cap.ok, fmt::format("{} ({}x{}) {}", path, cap.width,
+                                                       cap.height, cap.detail));
+    return;
+  }
   if (REXCVAR_GET(smoke_seconds) <= 0.0) {
     RequestExitOnUiThread(cap.ok ? port::kExitOk : port::kExitScreenshotFailed,
                           "captura de tela concluida");
@@ -869,6 +877,13 @@ void BanjotooieApp::TakeScreenshotOnUiThread() {
 
 void BanjotooieApp::RequestExitOnUiThread(int code, const std::string& reason) {
   if (exit_requested_.exchange(true)) return;
+  // Um --self-test em andamento é dono da saída: em vez de fechar com a thread do teste ainda
+  // viva (ela corria contra os destrutores do fim do programa), grava o relatório com o que já
+  // foi medido e sai com código de falha.
+  if (pc::automation::OwnsExit()) {
+    port::BootReport::Get().SetExit(code ? code : port::kExitAutomationInterrupted, reason);
+    pc::automation::AbortRun(code ? code : port::kExitAutomationInterrupted, reason);
+  }
   exit_reason_ = fmt::format("saída pedida (código {}): {}", code, reason);
   auto& rep = port::BootReport::Get();
   rep.SetExit(code, reason);
@@ -881,11 +896,15 @@ void BanjotooieApp::RequestExitOnUiThread(int code, const std::string& reason) {
   // Com "SAIR PARA O DESKTOP" o programa tem de fechar de verdade: se ainda estiver vivo 15 s
   // depois do pedido, encerra com o mesmo codigo. Sem log aqui: o logger pode ja ter sido
   // destruido; so stderr.
-  std::thread([code] {
+  // Numa execucao automatica (testes), um desligamento travado e falha: sai com 16 em vez do
+  // codigo pedido, para o teste nao passar escondendo o travamento. Na execucao normal (jogador)
+  // o codigo continua o pedido (Missao 01).
+  const int watchdog_code = (automated_ && code == port::kExitOk) ? port::kExitShutdownTimeout : code;
+  std::thread([watchdog_code] {
     std::this_thread::sleep_for(std::chrono::seconds(15));
     std::fprintf(stderr, "[banjotooie] saida demorou mais de 15 s; encerrando com codigo %d\n",
-                 code);
+                 watchdog_code);
     std::fflush(stderr);
-    TerminateProcess(GetCurrentProcess(), static_cast<UINT>(code));
+    TerminateProcess(GetCurrentProcess(), static_cast<UINT>(watchdog_code));
   }).detach();
 }

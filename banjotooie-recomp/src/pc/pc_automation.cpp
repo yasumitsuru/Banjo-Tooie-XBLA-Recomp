@@ -79,6 +79,13 @@ std::string Utf8ToLatin1(const std::string& u8) {
 }
 
 std::atomic<bool> g_automation_running{false};
+// --self-test em andamento (o auto-teste é dono da saída do processo) e o arquivo do relatório.
+std::atomic<bool> g_self_test_active{false};
+std::filesystem::path g_self_test_file;
+// Captura do --screenshot feita pelo app durante o auto-teste: 0 = ainda não, 1 = ok, 2 = falhou.
+std::mutex g_shot_mu;
+int g_shot_state = 0;
+std::string g_shot_detail;
 
 std::string JsonEscape(const std::string& s) {
   std::string o;
@@ -1177,7 +1184,7 @@ Options ParseCommandLine() {
     std::wstring a = argv[i];
     // Banjo 3: --screenshot fica com a implementacao da Missao 01 (banjotooie_app.cpp: relatorio
     // de boot, --screenshot_seconds, capturas de teste). Aqui so consome o argumento.
-    if (a == L"--screenshot") ++i;
+    if (a == L"--screenshot") { o.app_screenshot = true; ++i; }
     else if (a == L"--self-test") o.self_test = argv[++i];
     else if (a == L"--self-test-f1") o.self_test_f1 = true;
     else if (a == L"--frames") o.frames = _wtoi(argv[++i]);
@@ -1239,6 +1246,27 @@ Options ParseCommandLine() {
 
 bool IsRunning() { return g_automation_running.load(); }
 
+bool OwnsExit() { return g_self_test_active.load(); }
+
+void NoteScreenshot(bool ok, const std::string& detail) {
+  std::lock_guard<std::mutex> lk(g_shot_mu);
+  g_shot_state = ok ? 1 : 2;
+  g_shot_detail = detail;
+}
+
+[[noreturn]] void AbortRun(int code, const std::string& reason) {
+  std::vector<Step> steps;
+  {
+    std::lock_guard<std::mutex> lk(g_selftest_mu);
+    steps = g_selftest_steps;
+  }
+  steps.push_back({"interrupted", false,
+                   "o app ia fechar antes do fim do auto-teste (" + reason + "), depois de " +
+                       std::to_string(steps.size()) + " passos"});
+  if (!g_self_test_file.empty()) WriteSelfTestOnce(g_self_test_file, steps);
+  Finish(code != 0 ? code : 6);
+}
+
 void Start(const Options& opts, rex::ui::WindowedAppContext* ui,
            std::function<rex::ui::Presenter*()> presenter,
            rex::ui::Window* window,
@@ -1251,6 +1279,8 @@ void Start(const Options& opts, rex::ui::WindowedAppContext* ui,
   if (!opts.make_advanced_save.empty() || !opts.probe_advanced_save.empty())
     pc::Get().skip_intro_logos = true;
   if (!opts.self_test.empty()) {
+    g_self_test_file = opts.self_test;
+    g_self_test_active.store(true);
     // Início rápido só durante o teste (os logos passam em passo 4); a escolha do jogador
     // volta logo que o teste chega ao jogo livre, antes de qualquer gravação das opções.
     g_saved_skip_intro_logos = pc::Get().skip_intro_logos;
@@ -5375,7 +5405,24 @@ void Start(const Options& opts, rex::ui::WindowedAppContext* ui,
         png.replace_extension(".png");
         WritePng(png, hud_img.width, hud_img.height, hud_img.data.data(), hud_img.stride);
       }
+      // --screenshot junto: a captura é do app (aos ~120 quadros); o relatório diz se ela saiu.
+      if (opts.app_screenshot) {
+        std::lock_guard<std::mutex> lk(g_shot_mu);
+        if (g_shot_state == 0)
+          push({"screenshot", false, "--screenshot pedido, mas o app não fez a captura até o fim do teste"});
+        else
+          push({"screenshot", g_shot_state == 1, g_shot_detail});
+      }
       WriteSelfTestOnce(opts.self_test, steps);
+      // Código de saída: 0 só com todos os passos aprovados (antes saía 0 mesmo com passos
+      // reprovados; o relatório já dizia, o código não). Captura falhou = 5, como no --screenshot.
+      bool shot_failed = false;
+      for (const auto& s : steps)
+        if (!s.passed) {
+          if (s.name == "screenshot") shot_failed = true;
+          else code = 1;
+        }
+      if (code == 0 && shot_failed) code = 5;
     }
     Finish(code);
   }).detach();

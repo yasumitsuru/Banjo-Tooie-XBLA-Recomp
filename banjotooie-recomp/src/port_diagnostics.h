@@ -25,6 +25,8 @@ enum ExitCode : int {
   kExitNoGameDataRoot = 3,
   kExitSmokeNoFrames = 4,
   kExitScreenshotFailed = 5,
+  kExitAutomationInterrupted = 6,  // o app ia fechar no meio de um --self-test (Missão 01)
+  kExitShutdownTimeout = 16,       // execução automática cujo desligamento passou de 15 s
 };
 
 struct PreflightFile {

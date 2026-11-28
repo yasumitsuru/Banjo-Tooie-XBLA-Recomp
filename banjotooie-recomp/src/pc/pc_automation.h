@@ -21,6 +21,9 @@ namespace pc::automation {
 
 struct Options {
   std::filesystem::path screenshot;
+  // --screenshot foi pedido (a captura é feita pelo app, banjotooie_app.cpp; aqui só se sabe que
+  // existe, para o auto-teste esperar por ela e relatá-la).
+  bool app_screenshot = false;
   std::filesystem::path self_test;
   std::filesystem::path probe_position;
   std::filesystem::path probe_game;
@@ -99,6 +102,22 @@ Options ParseCommandLine();
 // true enquanto o auto-teste/captura automática está no controle (o vigia de foco
 // não deve pausar o jogo nesse caso).
 bool IsRunning();
+
+// true enquanto um --self-test está em andamento. O auto-teste encerra o processo sozinho
+// (grava o relatório e termina com o código do resultado), então o app não deve sair por conta
+// própria nesse tempo: com --screenshot junto, sair depois da captura matava o teste no meio
+// (Missão 01, SHUTDOWN_ROOT_CAUSE.md).
+bool OwnsExit();
+
+// Resultado da captura do --screenshot feita pelo app durante um auto-teste: vira o passo
+// "screenshot" do relatório e, se falhou, o código de saída 5 (port::kExitScreenshotFailed).
+void NoteScreenshot(bool ok, const std::string& detail);
+
+// O app vai fechar durante um auto-teste (janela fechada, tempo esgotado, saída pedida): grava o
+// relatório com o que já foi medido mais um passo "interrupted" reprovado e encerra o processo
+// com 'code' (6 = port::kExitAutomationInterrupted quando o app pedia 0), em vez de deixar a
+// thread do teste correr contra os destrutores do fim do programa.
+[[noreturn]] void AbortRun(int code, const std::string& reason);
 
 // Inicia a thread de verificação. 'presenter' fornece a imagem do jogo; a captura é feita
 // na thread da interface via 'ui'. 'input_system' é o sistema de entrada do runtime

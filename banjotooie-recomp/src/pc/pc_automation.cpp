@@ -5033,9 +5033,13 @@ void Start(const Options& opts, rex::ui::WindowedAppContext* ui,
         auto host_fps_of = [](const rex::ui::HostPresentStats& h) {
           return h.mean_ms > 0 ? 1000.0 / h.mean_ms : 0.0;
         };
+        // Alvo das apresentacoes na tela: com lock60 (padrao) a tela fica em 60 mesmo com o jogo a 30
+        // (cada quadro do jogo aparece duas vezes); sem lock60, o ritmo do jogo. Antes o alvo era o do
+        // jogo e o modo original de 30 FPS reprovava um ritmo correto (Missao 01, FRAME_PACING_BASELINE.md).
+        const int host_target = pc::Get().lock60 ? 60 : target;
         auto fps_ok = [&](const rex::ui::HostPresentStats& h) {
           const double f = host_fps_of(h);
-          return f >= target * 0.95 && f <= target * 1.03;
+          return f >= host_target * 0.95 && f <= host_target * 1.03;
         };
         auto better = [&](const rex::ui::HostPresentStats& a, const rex::ui::HostPresentStats& b) {
           // prefere ritmo dentro do alvo; entre iguais, menor desvio
@@ -5073,7 +5077,7 @@ void Start(const Options& opts, rex::ui::WindowedAppContext* ui,
         std::snprintf(buf, sizeof buf,
                       "%.1f apresentações/s na tela (alvo %d), frametime %.2f ms ± %.2f ms, "
                       "máximo %.1f ms, %llu redesenhos só da interface descartados, %llu quadros repetidos",
-                      host_fps, target, host.mean_ms, host.stddev_ms, host.max_ms,
+                      host_fps, host_target, host.mean_ms, host.stddev_ms, host.max_ms,
                       (unsigned long long)host.dropped_ui_repaints,
                       (unsigned long long)host.repeated_frames);
         const bool ok = fps_ok(host) && host.stddev_ms < 2.5;

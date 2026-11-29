@@ -17,7 +17,7 @@ Ponto de partida: `ad4b309` (= tag local `checkpoint/pre-rexliveless-m02-2026112
 | `b8b15a5` | porta de entrada com várias fontes | `core/input_gate`, `tests/test_input_gate.cpp` |
 | `7831173` | portão de imports e armazenamento protegido | `core/import_gate`, `core/credential_store`, testes |
 | `7045e66` | integração opcional no CMake, testes e sonda | `rexliveless.cmake`, `CMakeLists.txt`, `tools/test_rexliveless_compat.cmd`, `probe/**`, ligações em `banjotooie_app.cpp`, `pc_achievements.cpp`, `pc_automation.{h,cpp}` |
-| (último) | documentação da compatibilidade técnica | `docs/rexliveless/missao-02/*.md` (16) |
+| `b65c747` | documentação da compatibilidade técnica | `docs/rexliveless/missao-02/*.md` (16) |
 
 Os sete primeiros só acrescentam arquivos que o build ainda não usa (cada commit compila igual ao anterior);
 o `7045e66` liga tudo de uma vez — é o primeiro em que o build muda. Total do código: 40 arquivos,

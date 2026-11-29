@@ -55,6 +55,9 @@ struct Options {
   // viaja pela rotina do jogo e repete a sequência em cada mapa (vazio = só o início do jogo).
   std::filesystem::path probe_fisica;
   std::filesystem::path probe_conquistas;
+  // Missao 02 (RexLiveless): camada de compatibilidade no runtime real (imports, identidade,
+  // catalogo/icones de conquistas, texturas, barramento, porta de entrada) -> JSON.
+  std::filesystem::path probe_rexliveless;
   std::filesystem::path probe_longa;  // M04 C-7: sessão longa viajando pelos mundos (--longa-minutos)  // M04 C-6: CONQUISTAS no menu principal e na pausa
   std::string fisica_mapas;
   // Save avançado DE VERDADE (use com --user_data_root=<pasta de teste>):
@@ -92,7 +95,7 @@ struct Options {
            !probe_dd_worlds.empty() || !probe_testpad.empty() || !probe_save_sim.empty() ||
            !make_advanced_save.empty() || !probe_advanced_save.empty() || !probe_display.empty() ||
            !probe_saves.empty() || !probe_fisica.empty() ||
-           !probe_conquistas.empty() || !probe_longa.empty();
+           !probe_conquistas.empty() || !probe_longa.empty() || !probe_rexliveless.empty();
   }
 };
 

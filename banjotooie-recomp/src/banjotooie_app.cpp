@@ -41,6 +41,9 @@
 #include "pc/pc_state.h"
 #include "pc/pc_userdir.h"
 #include "pc/scripted_input.h"
+#include "pc/rexliveless/core/achievement_bus.h"
+#include "pc/rexliveless/core/input_gate.h"
+#include "pc/rexliveless/probe/compat_probe.h"
 #include <rex/runtime.h>
 #include <rex/system/kernel_state.h>
 
@@ -518,7 +521,15 @@ void BanjotooieApp::OnPostLaunchModule(rex::system::XThread* thread) {
   if (auto* in = dynamic_cast<rex::input::InputSystem*>(runtime()->input_system())) {
     pc::menu::SetInputSystem(in);
     // Com o menu de PC aberto, o jogo recebe o controle parado (A/B/Start nao vazam).
-    in->SetBlockedCallback([] { return pc::menu::BlocksGameInput(); });
+    // Missao 02 (RexLiveless): a resposta passa pela porta de entrada do port, que junta varias
+    // fontes (o Guide do RexLiveless entraria como mais uma, no lugar de WantsUIInputMode()). Hoje
+    // a unica fonte e o menu de PC: mesmo comportamento de antes.
+    auto& gate = banjotooie::rexliveless::InputGate::Instance();
+    if (gate.SourceCount() == 0)
+      gate.AddSource("pc_menu", [] { return pc::menu::BlocksGameInput(); });
+    in->SetBlockedCallback([] {
+      return banjotooie::rexliveless::InputGate::Instance().BlocksGameInput();
+    });
   }
   // Teclado e mouse sao a entrada padrao do PC; o controle real continua somado pelo runtime.
   // (Com --port_test_input o roteiro de teste continua sendo a unica entrada.)
@@ -543,6 +554,9 @@ void BanjotooieApp::OnPostLaunchModule(rex::system::XThread* thread) {
   auto opts = pc::automation::ParseCommandLine();
   if (opts.active()) {
     opts.user_data_root = user_data_root_;
+    // Missao 02 (RexLiveless): a sonda --probe-rexliveless-compat cria texturas pelo mesmo
+    // ImmediateDrawer que o Guide do RexLiveless usaria.
+    banjotooie::rexliveless::SetCompatProbeDrawer([this] { return immediate_drawer(); });
     pc::automation::Start(opts, &app_context(), [this]() -> rex::ui::Presenter* {
       auto* gs = static_cast<rex::graphics::GraphicsSystem*>(runtime()->graphics_system());
       return gs ? gs->presenter() : nullptr;
@@ -639,6 +653,11 @@ void BanjotooieApp::OnShutdown() {
   StopMonitor();
   focus_running_.store(false);
   if (focus_thread_.joinable()) focus_thread_.join();
+  // Missao 02 (RexLiveless): o catalogo de conquistas le o kernel_state do runtime, entao sai antes
+  // do runtime; o barramento para de aceitar eventos (sem consumidores nao ha thread a esperar).
+  banjotooie::rexliveless::AchievementBus::Instance().ClearCatalog();
+  banjotooie::rexliveless::AchievementBus::Instance().Shutdown(std::chrono::milliseconds(500));
+  banjotooie::rexliveless::SetCompatProbeDrawer(nullptr);
   pc::saves::Shutdown();
   pc::menu::Destroy();
   auto& rep = port::BootReport::Get();

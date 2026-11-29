@@ -53,6 +53,10 @@ endif()
 
 rexglue_setup_target(banjotooie)
 
+# MISSAO 02 (plano RexLiveless): camada de compatibilidade propria + opcao
+# BANJOTOOIE_ENABLE_REXLIVELESS (OFF; ver o arquivo incluido).
+include(src/pc/rexliveless/rexliveless.cmake)
+
 # M04 (C-10): identificação do build no registro de sessão (commit do app e do rexglue-sdk e se
 # havia mudanças não gravadas). O configure roda a cada build (tools/build_native.cmd).
 find_package(Git QUIET)

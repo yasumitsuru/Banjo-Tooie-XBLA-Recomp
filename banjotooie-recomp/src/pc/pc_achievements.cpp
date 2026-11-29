@@ -9,12 +9,15 @@
 
 #include <ctime>
 #include <fstream>
+#include <iomanip>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <sstream>
 
 #include "pc_lang.h"
 #include "pc_log.h"
+#include "pc/rexliveless/core/achievement_bus.h"
 
 namespace fs = std::filesystem;
 
@@ -63,8 +66,22 @@ std::string Now() {
   return b;
 }
 
+// Missão 02 (RexLiveless): "AAAA-MM-DD HH:MM" (hora local, como em conquistas.txt) → FILETIME UTC.
+// 0 se a data não puder ser lida.
+uint64_t WhenToFiletime(const std::string& when) {
+  std::tm tm{};
+  std::istringstream s(when);
+  s >> std::get_time(&tm, "%Y-%m-%d %H:%M");
+  if (s.fail()) return 0;
+  tm.tm_isdst = -1;
+  const std::time_t t = std::mktime(&tm);
+  if (t == static_cast<std::time_t>(-1) || t < 0) return 0;
+  return (static_cast<uint64_t>(t) + 11644473600ull) * 10000000ull;
+}
+
 void Record(uint32_t id, const char* how) {
   bool fresh = false;
+  std::string when;
   {
     std::lock_guard lk(g_mu);
     if (!g_unlocked.count(id)) {
@@ -72,9 +89,19 @@ void Record(uint32_t id, const char* how) {
       SaveLocked();
       fresh = true;
     }
+    when = g_unlocked[id];
   }
   pc::log::Event("conquista", "id " + std::to_string(id) + (fresh ? " obtida" : " já obtida") +
                                   " (" + how + ")");
+  // Missão 02 (RexLiveless): o port continua o único dono do callback do SDK e republica o evento no
+  // barramento de vários consumidores (Guide/serviço online futuros). Só enfileira: não bloqueia a
+  // thread do jogo. Sem consumidores (build padrão) o evento é só contado.
+  // Nada daqui pode escapar para o SDK (thread do jogo): numa falha o evento só não chega aos
+  // consumidores; o registro em conquistas.txt já foi feito acima.
+  try {
+    banjotooie::rexliveless::AchievementBus::Instance().Publish({id, WhenToFiletime(when), fresh});
+  } catch (...) {
+  }
 }
 
 // A tabela XDBF do default.xex tem o idioma 9 (português), mas com o texto em inglês: a
@@ -109,6 +136,52 @@ void OnWritten(uint32_t user_index, uint32_t id) {
   Record(id, "XGIUserWriteAchievements");
 }
 
+// Missão 02 (RexLiveless): catálogo para o barramento (mesma fonte de List(), com os campos que a API
+// de conquistas do RexLiveless pede: id da imagem, descrição bloqueada, flags e data em FILETIME).
+std::vector<banjotooie::rexliveless::AchievementRecord> CatalogRecords() {
+  std::vector<banjotooie::rexliveless::AchievementRecord> out;
+  auto* ks = rex::system::kernel_state();
+  if (!ks) return out;
+  const rex::system::util::XdbfGameData db = ks->title_xdbf();
+  if (!db.is_valid()) return out;
+  const bool en = pc::lang::English();
+  const auto lang = db.GetExistingLanguage(en ? rex::system::XLanguage::kEnglish
+                                              : rex::system::XLanguage::kPortuguese);
+  std::lock_guard lk(g_mu);
+  for (const auto& e : db.GetAchievements()) {
+    banjotooie::rexliveless::AchievementRecord r;
+    r.id = e.id;
+    r.name = db.GetStringTableEntry(lang, e.label_id);
+    r.description = db.GetStringTableEntry(lang, e.description_id);
+    r.locked_description = db.GetStringTableEntry(lang, e.unachieved_id);
+    if (!en)
+      for (const auto& t : kPtBr)
+        if (t.id == e.id) {
+          r.name = t.name;
+          r.description = t.description;
+          r.locked_description = t.description;  // a tabela PT-BR do port tem um texto só
+        }
+    r.image_id = e.image_id;
+    r.gamerscore = e.gamerscore;
+    r.flags = e.flags;
+    const auto f = g_unlocked.find(e.id);
+    r.unlocked = f != g_unlocked.end();
+    if (r.unlocked) r.unlock_filetime = WhenToFiletime(f->second);
+    out.push_back(std::move(r));
+  }
+  return out;
+}
+
+std::optional<std::vector<uint8_t>> CatalogImage(uint32_t image_id) {
+  auto* ks = rex::system::kernel_state();
+  if (!ks) return std::nullopt;
+  const rex::system::util::XdbfGameData db = ks->title_xdbf();
+  if (!db.is_valid()) return std::nullopt;
+  const auto block = db.GetEntry(rex::system::util::XdbfSection::kImage, image_id);
+  if (!block || block.size == 0) return std::nullopt;
+  return std::vector<uint8_t>(block.buffer, block.buffer + block.size);
+}
+
 }  // namespace
 
 void Install(const fs::path& user_data_root) {
@@ -118,6 +191,7 @@ void Install(const fs::path& user_data_root) {
     LoadLocked();
   }
   rex::kernel::xam::apps::SetAchievementWrittenCallback(&OnWritten);
+  banjotooie::rexliveless::AchievementBus::Instance().SetCatalog(&CatalogRecords, &CatalogImage);
 }
 
 std::vector<Item> List() {

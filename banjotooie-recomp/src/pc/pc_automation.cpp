@@ -1,4 +1,5 @@
 #include "pc_automation.h"
+#include "rexliveless/probe/compat_probe.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -1238,6 +1239,7 @@ Options ParseCommandLine() {
     else if (a == L"--dialog-speed") o.dialog_speed = _wtoi(argv[++i]);
     else if (a == L"--probe-fisica") o.probe_fisica = argv[++i];
     else if (a == L"--probe-conquistas") o.probe_conquistas = argv[++i];
+    else if (a == L"--probe-rexliveless-compat") o.probe_rexliveless = argv[++i];
     else if (a == L"--probe-longa") o.probe_longa = argv[++i];
     else if (a == L"--fisica-mapas") {
       const std::wstring w = argv[++i];
@@ -1327,6 +1329,15 @@ void Start(const Options& opts, rex::ui::WindowedAppContext* ui,
       std::this_thread::sleep_for(milliseconds(50));
     const uint64_t swaps_at_n = state::guest_swaps.load();
     const double secs_to_n = duration<double>(steady_clock::now() - t0).count();
+    // Missao 02 (RexLiveless): sonda da camada de compatibilidade (nao mexe no jogo nem em saves).
+    if (!opts.probe_rexliveless.empty()) {
+      banjotooie::rexliveless::CompatProbeEnv env;
+      env.run_in_ui = [ui](std::function<void()> fn) { ui->CallInUIThreadSynchronous(fn); };
+      env.drawer = banjotooie::rexliveless::CompatProbeDrawer();
+      env.user_data_root = opts.user_data_root;
+      env.input_system = dynamic_cast<rex::input::InputSystem*>(input_system);
+      Finish(banjotooie::rexliveless::RunCompatProbe(env, opts.probe_rexliveless));
+    }
 
     // 2) capturar a imagem do jogo na thread da interface
     auto capture = [&]() {

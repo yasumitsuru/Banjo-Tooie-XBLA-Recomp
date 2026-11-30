@@ -10,6 +10,9 @@
 //   - texturas: criação/uso/liberação pelo ImmediateDrawer do app, na thread da interface;
 //   - barramento: um evento sintético entregue a um consumidor de teste em outra thread;
 //   - porta de entrada: fonte do menu de PC instalada e consultada pelo SDK.
+// Missao 03: G1 dialogos (destruicao polimorfica no ImGuiDrawer real), G2 conquistas por
+// KernelState::achievements(), G3 Runtime::FindMetadataPath (validacao e raiz de teste dentro de
+// --user_data_root), G4 Runtime::FindEmbeddedMetadata (registro de teste, depois removido).
 // Código de saída: 0 se todas as verificações passarem, 1 se alguma falhar.
 #pragma once
 
@@ -18,6 +21,7 @@
 
 namespace rex::ui {
 class ImmediateDrawer;
+class ImGuiDrawer;
 }  // namespace rex::ui
 namespace rex::input {
 class InputSystem;
@@ -34,6 +38,8 @@ struct CompatProbeEnv {
 
 void SetCompatProbeDrawer(std::function<rex::ui::ImmediateDrawer*()> drawer);
 std::function<rex::ui::ImmediateDrawer*()> CompatProbeDrawer();
+// Missao 03 (G1): o ImGuiDrawer do app, para a sonda do ciclo de vida dos dialogos.
+void SetCompatProbeImGuiDrawer(std::function<rex::ui::ImGuiDrawer*()> drawer);
 
 int RunCompatProbe(const CompatProbeEnv& env, const std::filesystem::path& json_out);
 

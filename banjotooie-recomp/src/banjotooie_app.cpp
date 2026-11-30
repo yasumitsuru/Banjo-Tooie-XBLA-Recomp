@@ -43,6 +43,7 @@
 #include "pc/scripted_input.h"
 #include "pc/rexliveless/core/achievement_bus.h"
 #include "pc/rexliveless/core/input_gate.h"
+#include "pc/rexliveless/glue/port_achievement_manager.h"
 #include "pc/rexliveless/probe/compat_probe.h"
 #include <rex/runtime.h>
 #include <rex/system/kernel_state.h>
@@ -490,6 +491,16 @@ void BanjotooieApp::OnPreLaunchModule() {
   pc::saves::Initialize(user_data_root_);
   // CONQUISTAS no PC (M04, C-6): obtidas guardadas por conta + aviso do runtime.
   pc::achievements::Install(user_data_root_);
+  // Missao 03 (RexLiveless G2/G3): o SDK expoe as conquistas do port por
+  // KernelState::achievements() (contrato generico; o port e so mais uma implementacao) e, se houver,
+  // uma pasta "metadata" ao lado do exe como fonte de metadados (so leitura; nunca a pasta do jogo).
+  if (auto* ks = runtime()->kernel_state())
+    ks->SetAchievementManager(&banjotooie::rexliveless::PortAchievementManager());
+  {
+    std::error_code ec;
+    const fs::path meta = rex::filesystem::GetExecutableFolder() / "metadata";
+    if (fs::is_directory(meta, ec)) runtime()->metadata().AddRoot(meta);
+  }
 }
 
 void BanjotooieApp::OnPostLaunchModule(rex::system::XThread* thread) {
@@ -557,6 +568,7 @@ void BanjotooieApp::OnPostLaunchModule(rex::system::XThread* thread) {
     // Missao 02 (RexLiveless): a sonda --probe-rexliveless-compat cria texturas pelo mesmo
     // ImmediateDrawer que o Guide do RexLiveless usaria.
     banjotooie::rexliveless::SetCompatProbeDrawer([this] { return immediate_drawer(); });
+    banjotooie::rexliveless::SetCompatProbeImGuiDrawer([this] { return imgui_drawer(); });
     pc::automation::Start(opts, &app_context(), [this]() -> rex::ui::Presenter* {
       auto* gs = static_cast<rex::graphics::GraphicsSystem*>(runtime()->graphics_system());
       return gs ? gs->presenter() : nullptr;
@@ -655,9 +667,13 @@ void BanjotooieApp::OnShutdown() {
   if (focus_thread_.joinable()) focus_thread_.join();
   // Missao 02 (RexLiveless): o catalogo de conquistas le o kernel_state do runtime, entao sai antes
   // do runtime; o barramento para de aceitar eventos (sem consumidores nao ha thread a esperar).
-  banjotooie::rexliveless::AchievementBus::Instance().ClearCatalog();
+  // Missao 03 (revisao 05): 1) o barramento para de entregar (e solta os consumidores), 2) o SDK
+  // deixa de oferecer o gerenciador do port, 3) o catalogo (que le o kernel_state) sai.
   banjotooie::rexliveless::AchievementBus::Instance().Shutdown(std::chrono::milliseconds(500));
+  if (runtime() && runtime()->kernel_state()) runtime()->kernel_state()->SetAchievementManager(nullptr);
+  banjotooie::rexliveless::AchievementBus::Instance().ClearCatalog();
   banjotooie::rexliveless::SetCompatProbeDrawer(nullptr);
+  banjotooie::rexliveless::SetCompatProbeImGuiDrawer(nullptr);
   pc::saves::Shutdown();
   pc::menu::Destroy();
   auto& rep = port::BootReport::Get();

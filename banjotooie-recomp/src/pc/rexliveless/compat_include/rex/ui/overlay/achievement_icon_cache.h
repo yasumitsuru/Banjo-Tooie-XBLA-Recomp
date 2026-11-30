@@ -2,9 +2,10 @@
 //
 // Forma da API <rex/ui/overlay/achievement_icon_cache.h> que o RexLiveless ded903c usa (entrou no
 // rexglue-sdk público em a7351450; ausente no SDK do port). Implementação do port em
-// rexliveless/graphics/achievement_icon_cache_adapter.cpp: lê a imagem da conquista no XDBF do jogo,
+// rexliveless/glue/achievement_icon_cache_adapter.cpp: lê a imagem da conquista no XDBF do jogo,
 // decodifica (WIC) e envia como textura RGBA pelo ImmediateDrawer do app, com cache e liberação seguras.
-// Só para os fontes do RexLiveless e a compilação exploratória (ver achievement_manager.h).
+// Só para os fontes do RexLiveless, o executável de testes e a compilação exploratória.
+// Missão 03: <rex/system/achievement_manager.h> agora vem do próprio SDK (contrato genérico, G2).
 #pragma once
 
 #include <memory>

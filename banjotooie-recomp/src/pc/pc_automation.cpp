@@ -1331,6 +1331,14 @@ void Start(const Options& opts, rex::ui::WindowedAppContext* ui,
     const double secs_to_n = duration<double>(steady_clock::now() - t0).count();
     // Missao 02 (RexLiveless): sonda da camada de compatibilidade (nao mexe no jogo nem em saves).
     if (!opts.probe_rexliveless.empty()) {
+      // Missao 03 (revisao 05): as checagens G3/G4 criam uma raiz de teste na pasta de usuario;
+      // nunca na pasta do jogador.
+      if (wcsstr(GetCommandLineW(), L"--user_data_root") == nullptr) {
+        std::ofstream(opts.probe_rexliveless, std::ios::binary | std::ios::trunc)
+            << "{\"versao\":2,\"todas_ok\":false,\"erro\":\"use --user_data_root=<pasta de "
+               "teste>: esta sonda nunca grava na pasta do jogador\"}\n";
+        Finish(2);
+      }
       banjotooie::rexliveless::CompatProbeEnv env;
       env.run_in_ui = [ui](std::function<void()> fn) { ui->CallInUIThreadSynchronous(fn); };
       env.drawer = banjotooie::rexliveless::CompatProbeDrawer();

@@ -13,7 +13,12 @@
 #include <rex/system/kernel_state.h>
 #include <rex/system/xam/user_profile.h>
 #include <rex/ui/immediate_drawer.h>
+#include <rex/metadata.h>
+#include <rex/runtime.h>
+#include <rex/system/achievement_manager.h>
+#include <rex/ui/imgui_drawer.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <fstream>
@@ -29,6 +34,8 @@
 #include "core/input_gate.h"
 #include "graphics/image_decode.h"
 #include "graphics/texture_registry.h"
+#include "glue/port_achievement_manager.h"
+#include "probe/dialog_probe.h"
 
 namespace banjotooie::rexliveless {
 
@@ -36,6 +43,7 @@ namespace {
 
 std::mutex g_drawer_mu;
 std::function<rex::ui::ImmediateDrawer*()> g_drawer;
+std::function<rex::ui::ImGuiDrawer*()> g_imgui_drawer;
 
 std::string Esc(const std::string& s) {
   std::string o;
@@ -69,6 +77,11 @@ uint64_t NowFiletime() {
 void SetCompatProbeDrawer(std::function<rex::ui::ImmediateDrawer*()> drawer) {
   std::lock_guard lock(g_drawer_mu);
   g_drawer = std::move(drawer);
+}
+
+void SetCompatProbeImGuiDrawer(std::function<rex::ui::ImGuiDrawer*()> drawer) {
+  std::lock_guard lock(g_drawer_mu);
+  g_imgui_drawer = std::move(drawer);
 }
 
 std::function<rex::ui::ImmediateDrawer*()> CompatProbeDrawer() {
@@ -268,8 +281,118 @@ int RunCompatProbe(const CompatProbeEnv& env, const std::filesystem::path& json_
                           ",\"falhas\":" + std::to_string(st1.source_failures) + "}"});
   }
 
+  // ---- Missao 03 ----
+  // G1) Ciclo de vida dos dialogos no ImGuiDrawer real (destrutor virtual).
+  {
+    std::function<rex::ui::ImGuiDrawer*()> get;
+    {
+      std::lock_guard lock(g_drawer_mu);
+      get = g_imgui_drawer;
+    }
+    rex::ui::ImGuiDrawer* imgui = nullptr;
+    if (get && env.run_in_ui) env.run_in_ui([&] { imgui = get(); });
+    std::string detail = "{\"ok\":false,\"motivo\":\"sem ImGuiDrawer\"}";
+    if (imgui) detail = RunDialogLifecycleProbe(imgui, env.run_in_ui);
+    const bool ok = detail.find("\"ok\":true") != std::string::npos;
+    checks.push_back({"g1_dialogos", ok, detail});
+  }
+
+  // G2) As conquistas do port chegam pelo contrato do SDK (KernelState::achievements()).
+  {
+    auto* ks = rex::system::kernel_state();
+    bool installed = false, same_list = false, callback_ok = false, unregister_ok = false;
+    size_t n = 0;
+    if (ks) {
+      rex::system::AchievementManager& m = ks->achievements();
+      installed = &m == &PortAchievementManager();
+      const auto list = m.ListAchievements();
+      n = list.size();
+      same_list = n == records.size() && n > 0;
+      // Callback pelo SDK: evento sintetico (id fora da tabela do jogo) pelo barramento do port.
+      std::atomic<int> got{0}, other{0};
+      const auto keep = bus.Subscribe([&](const AchievementUnlock& u) {
+        if (u.id == 0xFFFD) ++other;
+      });
+      const auto h = m.RegisterUnlockCallback([&](const rex::system::AchievementEvent& e) {
+        if (e.achievement.id == 0xFFFD) ++got;
+      });
+      bus.Publish({0xFFFD, NowFiletime(), true});
+      bus.Flush(milliseconds(2000));
+      callback_ok = h != 0 && got == 1;
+      m.UnregisterCallback(h);
+      bus.ResetDuplicates();
+      bus.Publish({0xFFFD, NowFiletime(), true});
+      bus.Flush(milliseconds(2000));
+      unregister_ok = got == 1 && other == 2;  // o outro inscrito recebeu as duas vezes
+      bus.Unsubscribe(keep);
+      bus.ResetDuplicates();
+    }
+    const bool ok = installed && same_list && callback_ok && unregister_ok;
+    checks.push_back({"g2_conquistas_sdk", ok,
+                      "{\"gerenciador_do_port\":" + std::string(installed ? "true" : "false") +
+                          ",\"conquistas\":" + std::to_string(n) + ",\"callback\":" +
+                          (callback_ok ? "true" : "false") + ",\"remocao\":" +
+                          (unregister_ok ? "true" : "false") + "}"});
+  }
+
+  // G3) Runtime::FindMetadataPath: nomes invalidos recusados; arquivo numa raiz de teste achado.
+  rex::Runtime* runtime = nullptr;
+  if (auto* ks = rex::system::kernel_state()) runtime = ks->emulator();
+  {
+    bool invalid_ok = false, missing_ok = false, found_ok = false, escape_ok = false;
+    if (runtime) {
+      // Raiz de teste SO dentro da pasta de usuario isolada desta execucao (a guarda em
+      // pc_automation.cpp recusa rodar sem --user_data_root). A isca fica FORA da raiz.
+      std::error_code ec;
+      const auto root = env.user_data_root / "rl_probe_metadata";
+      std::filesystem::create_directories(root / "icons", ec);
+      { std::ofstream(root / "icons" / "52.png", std::ios::binary) << "teste"; }
+      { std::ofstream(env.user_data_root / "rl_probe_isca.txt", std::ios::binary) << "isca"; }
+      if (!ec && runtime->metadata().AddRoot(root)) {
+        const auto p = runtime->FindMetadataPath("icons/52.png");
+        found_ok = p && std::filesystem::equivalent(*p, root / "icons" / "52.png", ec);
+        escape_ok = !runtime->FindMetadataPath("../rl_probe_isca.txt") &&
+                    !runtime->FindMetadataPath("icons/../../rl_probe_isca.txt");
+        invalid_ok = !runtime->FindMetadataPath("C:/Windows/win.ini") &&
+                     !runtime->FindMetadataPath("") &&
+                     !runtime->FindMetadataPath("icons/CON.png") &&
+                     !runtime->FindMetadataPath("icons/52.png:fluxo");
+        missing_ok = !runtime->FindMetadataPath("icons/999999.png");
+      }
+    }
+    const bool ok = runtime && invalid_ok && missing_ok && found_ok && escape_ok;
+    checks.push_back({"g3_metadados", ok,
+                      "{\"invalidos_recusados\":" + std::string(invalid_ok ? "true" : "false") +
+                          ",\"inexistente\":" + (missing_ok ? "true" : "false") +
+                          ",\"achado_na_raiz_de_teste\":" + (found_ok ? "true" : "false") +
+                          ",\"fuga_recusada\":" + (escape_ok ? "true" : "false") + "}"});
+  }
+
+  // G4) Runtime::FindEmbeddedMetadata: o port nao embute nada (nullopt honesto); um registro de teste
+  // e achado com os mesmos bytes e some depois de removido.
+  {
+    bool none_ok = false, found_ok = false, removed_ok = false;
+    if (runtime) {
+      none_ok = !runtime->FindEmbeddedMetadata("icons/52.png");
+      const std::vector<uint8_t> blob = {0x89, 'P', 'N', 'G', 1, 2, 3};
+      if (runtime->metadata().RegisterEmbedded("rl_probe/teste.bin", blob)) {
+        const auto e = runtime->FindEmbeddedMetadata("RL_PROBE/teste.bin");
+        found_ok = e && e->bytes.size() == blob.size() &&
+                   std::equal(e->bytes.begin(), e->bytes.end(), blob.begin());
+        runtime->metadata().UnregisterEmbedded("rl_probe/teste.bin");
+        removed_ok = !runtime->FindEmbeddedMetadata("rl_probe/teste.bin") && e &&
+                     e->bytes.size() == blob.size();  // a copia segurada continua valida
+      }
+    }
+    const bool ok = runtime && none_ok && found_ok && removed_ok;
+    checks.push_back({"g4_embutidos", ok,
+                      "{\"port_nao_embute\":" + std::string(none_ok ? "true" : "false") +
+                          ",\"registro_achado\":" + (found_ok ? "true" : "false") +
+                          ",\"removido\":" + (removed_ok ? "true" : "false") + "}"});
+  }
+
   bool all = true;
-  std::string out = "{\"versao\":1,\"verificacoes\":[";
+  std::string out = "{\"versao\":2,\"verificacoes\":[";
   for (size_t i = 0; i < checks.size(); ++i) {
     all = all && checks[i].ok;
     out += (i ? ",{" : "{") + std::string("\"nome\":\"") + checks[i].name + "\",\"ok\":" +

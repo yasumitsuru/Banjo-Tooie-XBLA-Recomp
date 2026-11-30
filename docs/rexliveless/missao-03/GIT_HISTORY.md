@@ -10,7 +10,7 @@ linha `Co-Authored-By`).
 |---|---|---|
 | Inicial | `461a5ba` (tag `checkpoint/pre-rexliveless-m03-20261129-211217`) | `5ff3dd2ac43eb834a29fb8a78a3f78af09d109c1` (mesma tag) |
 | Final (código) | `50833e65ea2b0698d34be0ed797639429fc408e2` | `10a85dd1ba0bfadecef7be2ff001adfe61378e05` |
-| Final (com docs) | commit de documentação logo após `50833e6` (ver `git log`) | — |
+| Final (com docs) | `a58760f` (documentação) | — |
 | Árvore | limpa | limpa |
 
 ## SDK
@@ -33,7 +33,7 @@ pelos próprios commits (`git fsck` OK) e, para o estado anterior, pelos bundles
 | `5e1e5f35d79f079ce26948b99789287f76b6ad3f` | integração do port com G1–G4 (adaptador de conquistas pelo contrato do SDK, raiz de metadados, sonda g1–g4 com guarda de pasta isolada, cabeçalho de compat removido, CMake) |
 | `31171945f23b53e83c6387b8722d9862b3534886` | Shutdown do barramento solta os consumidores + testes (correção da revisão 05) |
 | `50833e65ea2b0698d34be0ed797639429fc408e2` | conferir o par exe/DLL antes de empacotar (`tools/check_abi_pair.py`, `tools/build_launcher.ps1`) |
-| (seguinte) | documentação `docs/rexliveless/missao-03/` (15 documentos) |
+| `a58760f` | documentação `docs/rexliveless/missao-03/` (15 documentos) |
 
 Total de código: 17 arquivos, +889/−130 (`git diff --stat 461a5ba..50833e6`).
 

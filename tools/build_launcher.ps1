@@ -44,6 +44,11 @@ $native = Join-Path $app 'out\native'
 foreach ($f in 'banjotooie.exe', 'rexruntime.dll') {
   if (-not (Test-Path (Join-Path $native $f))) { throw "Falta $native\${f}: compile o port antes (tools\build_native.cmd)." }
 }
+# Missao 03 (plano RexLiveless): a ABI do SDK mudou; nunca empacotar exe e DLL de builds diferentes.
+$py = if ($env:PYTHON) { $env:PYTHON } else { (Get-Command python -ErrorAction SilentlyContinue).Source }
+if (-not $py) { throw 'Python nao encontrado para conferir o par exe/DLL (rode por tools\build_native.cmd).' }
+& $py -I (Join-Path $PSScriptRoot 'check_abi_pair.py') (Join-Path $native 'banjotooie.exe') (Join-Path $native 'rexruntime.dll')
+if ($LASTEXITCODE -ne 0) { throw 'banjotooie.exe e rexruntime.dll de builds diferentes: recompile com tools\build_native.cmd.' }
 $vcDir = Get-ChildItem 'C:\Program Files*\Microsoft Visual Studio\2022\*\VC\Redist\MSVC\*\x64\Microsoft.VC143.CRT' -Directory -ErrorAction SilentlyContinue |
   Sort-Object FullName -Descending | Select-Object -First 1
 if (-not $vcDir) { throw 'Runtime redistribuível do Visual C++ (Microsoft.VC143.CRT x64) não encontrado.' }

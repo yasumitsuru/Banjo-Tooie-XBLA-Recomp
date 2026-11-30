@@ -209,7 +209,17 @@ bool AchievementBus::Shutdown(std::chrono::milliseconds wait) {
     impl_->shutdown = true;
     worker = impl_->worker.get();
   }
-  return worker ? worker->Shutdown(wait) : true;
+  const bool done = worker ? worker->Shutdown(wait) : true;
+  if (done) {
+    // Nenhum callback roda mais: solta os consumidores fora da trava (os destrutores das capturas
+    // podem rodar codigo de quem se inscreveu).
+    std::map<AchievementSubscription, std::shared_ptr<Impl::Subscriber>> gone;
+    {
+      std::lock_guard lock(impl_->mutex);
+      gone.swap(impl_->subscribers);
+    }
+  }
+  return done;
 }
 
 bool AchievementBus::IsShutdown() const {

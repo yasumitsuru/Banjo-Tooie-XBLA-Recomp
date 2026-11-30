@@ -273,3 +273,15 @@ TEST("conquistas: catalogo em cache, invalidado por Publish e SetCatalog; lista 
   CHECK_EQ(bus.ListAchievements().size(), 1u);
   CHECK_EQ(calls.load(), 5);
 }
+
+TEST("conquistas: Shutdown solta os consumidores (capturas destruidas)") {
+  AchievementBus bus;
+  auto vivo = std::make_shared<int>(1);
+  std::weak_ptr<int> fraco = vivo;
+  bus.Subscribe([vivo](const AchievementUnlock&) {});
+  vivo.reset();
+  CHECK(!fraco.expired());  // a captura do consumidor ainda o mantém
+  CHECK(bus.Shutdown(2000ms));
+  CHECK_EQ(bus.SubscriberCount(), 0u);
+  CHECK(fraco.expired());
+}

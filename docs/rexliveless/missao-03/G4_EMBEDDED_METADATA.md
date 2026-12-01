@@ -2,13 +2,9 @@
 
 ## Contrato esperado pelo RexLiveless
 
-`src/guide_games.cpp:357-358`:
-
-```cpp
-if (const auto embedded = runtime->FindEmbeddedMetadata(relative)) {
-  return std::string(reinterpret_cast<const char*>(embedded->bytes.data()), embedded->bytes.size());
-}
-```
+`src/guide_games.cpp:357-358`, descrito sem citar o código (o RexLiveless não tem licença publicada): chama
+`FindEmbeddedMetadata` com o mesmo nome relativo, testa o resultado como um opcional e copia o conteúdo do
+campo `bytes` (ponteiro dos dados e tamanho) para uma string.
 
 Opcional de um objeto com `bytes` (contíguo, `data()`/`size()`), consultado depois de `FindMetadataPath` e
 antes do XDBF; o upstream copia os bytes na hora.

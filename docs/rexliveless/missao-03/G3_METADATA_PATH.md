@@ -2,14 +2,10 @@
 
 ## Contrato esperado pelo RexLiveless
 
-`src/guide_games.cpp:346-372` (`AchievementIconFile`):
-
-```cpp
-rex::Runtime* runtime = kernel->emulator();
-if (const auto path = runtime->FindMetadataPath(relative)) {   // relative: std::filesystem::path
-  std::ifstream file(*path, std::ios::binary);  ...           // lê o arquivo inteiro
-}
-```
+`src/guide_games.cpp:346-372` (`AchievementIconFile`), descrito sem citar o código (o RexLiveless não tem
+licença publicada): pega o `rex::Runtime*` pelo `KernelState`, chama `FindMetadataPath` com um
+`std::filesystem::path` relativo, testa o resultado como um opcional e, se houver caminho, abre o arquivo
+binário e lê o conteúdo inteiro.
 
 `relative` é o `icon_path` da conquista ou `icons/<image id>.png`; se nada for achado (nem em G4), o upstream
 lê a imagem do XDBF do jogo. Ou seja: tipo de retorno "opcional de caminho", `nullopt` para inexistente, e o
